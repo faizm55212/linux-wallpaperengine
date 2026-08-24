@@ -1013,7 +1013,7 @@ void CImage::uploadGeometryBuffers (const glm::vec2& size) {
     this->m_modelMatrix = glm::ortho<float> (0.0, size.x, 0.0, size.y);
 }
 
-glm::mat4 CImage::updateGeometryBuffers () {
+std::pair<glm::mat4, glm::vec3> CImage::updateGeometryBuffers () {
     auto sceneWidth = static_cast<float> (this->getScene ().getWidth ());
     auto sceneHeight = static_cast<float> (this->getScene ().getHeight ());
     const auto world = this->resolveModelMatrix (this->getImage ());
@@ -1032,17 +1032,11 @@ glm::mat4 CImage::updateGeometryBuffers () {
 
     this->updateScenePosition (origin, size, scale, sceneWidth, sceneHeight);
     this->uploadGeometryBuffers (size);
-    return world;
+    return { world, scale };
 }
 
 void CImage::updateScreenSpacePosition () {
-    const glm::mat4 world = this->updateGeometryBuffers ();
-
-    const glm::vec3 scale = {
-	glm::length (glm::vec3 (world[0])),
-	glm::length (glm::vec3 (world[1])),
-	glm::length (glm::vec3 (world[2])),
-    };
+    const auto [world, scale] = this->updateGeometryBuffers ();
     glm::mat4 rotModel = glm::mat4 (1.0f);
     if (scale.x > 1e-6f && scale.y > 1e-6f) {
 	const float m00 = world[0][0] / scale.x;

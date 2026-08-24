@@ -1,6 +1,5 @@
 #include "CObject.h"
 
-#include <cmath>
 #include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -55,16 +54,8 @@ glm::mat4 CObject::resolveModelMatrix () const {
     return this->resolveModelMatrix (this->getObject ());
 }
 
-glm::mat4 CObject::resolveModelMatrix (const Object& object) const {
-    return resolveModelMatrix (object, [this] (int id) -> const Object* {
-	const auto* parentObject = this->getScene ().getObject (id);
-	return parentObject != nullptr ? &parentObject->getObject () : nullptr;
-    });
-}
-
-glm::mat4 CObject::resolveModelMatrix (
-    const Object& object, const std::function<const Object*(int)>& getParent
-) {
+template <typename GetParent>
+static glm::mat4 resolveModelMatrixImpl (const Object& object, GetParent&& getParent) {
     constexpr int kMaxParentDepth = 32;
 
     const Object* chain[kMaxParentDepth + 1];
@@ -81,20 +72,35 @@ glm::mat4 CObject::resolveModelMatrix (
 	if (parent == nullptr) {
 	    break;
 	}
+	// Defense-in-depth: CScene::createObject prevents cyclic scene graphs during construction;
+	// this scan guarantees safe fallback for isolated/mock objects or dynamic mutations.
 	for (int i = 0; i < count; ++i) {
 	    if (chain[i] == parent) {
 		sLog.error ("Parent transform cycle at object id=", parent->id);
-		return localModelMatrix (object);
+		return CObject::localModelMatrix (object);
 	    }
 	}
 	current = parent;
 	chain[count++] = current;
     }
 
-    glm::mat4 world = localModelMatrix (*chain[count - 1]);
+    glm::mat4 world = CObject::localModelMatrix (*chain[count - 1]);
     for (int i = count - 2; i >= 0; --i) {
-	world = world * localModelMatrix (*chain[i]);
+	world = world * CObject::localModelMatrix (*chain[i]);
     }
 
     return world;
+}
+
+glm::mat4 CObject::resolveModelMatrix (const Object& object) const {
+    return resolveModelMatrixImpl (object, [this] (int id) -> const Object* {
+	const auto* parentObject = this->getScene ().getObject (id);
+	return parentObject != nullptr ? &parentObject->getObject () : nullptr;
+    });
+}
+
+glm::mat4 CObject::resolveModelMatrix (
+    const Object& object, const std::function<const Object*(int)>& getParent
+) {
+    return resolveModelMatrixImpl (object, getParent);
 }
