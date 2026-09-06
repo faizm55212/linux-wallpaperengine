@@ -323,6 +323,18 @@ void CPass::bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const
 	    texture0 = expectedTexture;
 	}
     }
+
+    if (texture0) {
+	float w = static_cast<float> (texture0->getRealWidth ());
+	float h = static_cast<float> (texture0->getRealHeight ());
+	if (w > 0.0f && h > 0.0f) {
+	    float dx = 0.5f / w;
+	    float dy = 0.5f / h;
+	    this->m_renderVar0 = glm::vec4 (-dx, -dy, dx, dy);
+	    this->m_texelSize = glm::vec2 (1.0f / w, 1.0f / h);
+	    this->m_texelSizeHalf = glm::vec2 (dx, dy);
+	}
+    }
 }
 
 void CPass::setupRenderReferenceUniforms () {
@@ -880,8 +892,9 @@ void CPass::setupUniforms () {
     this->addUniform ("g_PointerPositionLast", scene.getMousePositionLast ());
     this->addUniform ("g_EffectTextureProjectionMatrix", glm::mat4 (1.0));
     this->addUniform ("g_EffectTextureProjectionMatrixInverse", glm::mat4 (1.0));
-    this->addUniform ("g_TexelSize", glm::vec2 (1.0 / scene.getWidth (), 1.0 / scene.getHeight ()));
-    this->addUniform ("g_TexelSizeHalf", glm::vec2 (0.5 / scene.getWidth (), 0.5 / scene.getHeight ()));
+    this->addUniform ("g_RenderVar0", &this->m_renderVar0);
+    this->addUniform ("g_TexelSize", &this->m_texelSize);
+    this->addUniform ("g_TexelSizeHalf", &this->m_texelSizeHalf);
     this->addUniform ("g_AudioSpectrum16Left", recorder.audio16, 16);
     this->addUniform ("g_AudioSpectrum16Right", recorder.audio16, 16);
     this->addUniform ("g_AudioSpectrum32Left", recorder.audio32, 32);

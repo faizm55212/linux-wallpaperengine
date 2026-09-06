@@ -50,6 +50,11 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                     .enabled = general.user ("bloom", properties, false),
                     .strength = general.user ("bloomstrength", properties, 0.0f),
                     .threshold = general.user ("bloomthreshold", properties, 0.0f),
+                    .hdr = general.optional ("hdr", false),
+                    .hdrStrength = general.user ("bloomhdrstrength", properties, 0.0f),
+                    .hdrThreshold = general.user ("bloomhdrthreshold", properties, 0.0f),
+                    .hdrScatter = general.user ("bloomhdrscatter", properties, 1.0f),
+                    .hdrIterations = general.user ("bloomhdriterations", properties, 8),
                 },
                 .parallax = {
                     .enabled = general.user ("cameraparallax", properties, false),

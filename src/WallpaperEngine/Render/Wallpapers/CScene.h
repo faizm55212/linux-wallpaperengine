@@ -68,9 +68,9 @@ private:
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};
     glm::vec2 m_parallaxDisplacement = {};
-    std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;
-    std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
-    std::shared_ptr<const CFBO> _rt_Bloom = nullptr;
+    std::shared_ptr<const CFBO> _rt_BloomSceneBase = nullptr;
+    std::vector<std::shared_ptr<const CFBO>> m_bloomDownTargets = {};
+    std::vector<std::shared_ptr<const CFBO>> m_bloomUpTargets = {};
     std::shared_ptr<const CFBO> _rt_shadowAtlas = nullptr;
 };
 } // namespace WallpaperEngine::Render::Wallpaper

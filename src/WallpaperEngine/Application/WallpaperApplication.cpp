@@ -121,24 +121,37 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
 	  { "dependencies", JSON::array () },
 	  {
 	      "passes",
-	      JSON::array (
-		  { { { "material", "materials/util/downsample_quarter_bloom.json" },
-		      { "target", "_rt_4FrameBuffer" },
-		      { "bind", JSON::array ({ { { "name", "_rt_FullFrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/downsample_eighth_blur_v.json" },
-		      { "target", "_rt_8FrameBuffer" },
-		      { "bind", JSON::array ({ { { "name", "_rt_4FrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/blur_h_bloom.json" },
-		      { "target", "_rt_Bloom" },
-		      { "bind", JSON::array ({ { { "name", "_rt_8FrameBuffer" }, { "index", 0 } } }) } },
-		    { { "material", "materials/util/combine.json" },
-		      { "target", "_rt_FullFrameBuffer" },
-		      { "bind",
-			JSON::array (
-			    { { { "name", "_rt_imageLayerComposite_-1_a" }, { "index", 0 } },
-			      { { "name", "_rt_Bloom" }, { "index", 1 } } }
-			) } } }
-	      ),
+	      [] () {
+		  JSON::array_t passes;
+		  constexpr int ITERATIONS = 8;
+		  // Pass 0: Snapshot base scene to prevent feedback loops and dummy overwrites
+		  passes.push_back ({ { "material", "materials/util/passthrough.json" },
+				      { "target", "_rt_BloomSceneBase" },
+				      { "bind", JSON::array ({ { { "name", "_rt_FullFrameBuffer" }, { "index", 0 } } }) } });
+		  // Pass 1: Threshold extraction + 1st downsample
+		  passes.push_back ({ { "material", "materials/util/hdr_downsample_bloom.json" },
+				      { "target", "_rt_BloomDown_0" },
+				      { "bind", JSON::array ({ { { "name", "_rt_BloomSceneBase" }, { "index", 0 } } }) } });
+		  // Passes 2..8: Progressive downsampling down the pyramid
+		  for (int k = 1; k < ITERATIONS; k++) {
+		      passes.push_back ({ { "material", "materials/util/hdr_downsample.json" },
+					  { "target", "_rt_BloomDown_" + std::to_string (k) },
+					  { "bind", JSON::array ({ { { "name", "_rt_BloomDown_" + std::to_string (k - 1) }, { "index", 0 } } }) } });
+		  }
+		  // Passes 9..15: Progressive upsample + scatter blur back up
+		  for (int k = ITERATIONS - 2; k >= 0; k--) {
+		      std::string source = (k == ITERATIONS - 2) ? ("_rt_BloomDown_" + std::to_string (ITERATIONS - 1)) : ("_rt_BloomUp_" + std::to_string (k + 1));
+		      passes.push_back ({ { "material", "materials/util/hdr_upsample.json" },
+					  { "target", "_rt_BloomUp_" + std::to_string (k) },
+					  { "bind", JSON::array ({ { { "name", source }, { "index", 0 } } }) } });
+		  }
+		  // Pass 16: Final 4-tap smoothed HDR additive composite
+		  passes.push_back ({ { "material", "materials/util/combine_hdr_upsample_linear.json" },
+				      { "target", "_rt_FullFrameBuffer" },
+				      { "bind", JSON::array ({ { { "name", "_rt_BloomSceneBase" }, { "index", 0 } },
+							       { { "name", "_rt_BloomUp_0" }, { "index", 1 } } }) } });
+		  return passes;
+	      }(),
 	  } }
     );
 

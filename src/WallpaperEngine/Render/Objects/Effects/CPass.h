@@ -201,6 +201,9 @@ private:
     std::shared_ptr<const TextureProvider> m_input = nullptr;
     std::shared_ptr<const TextureProvider> m_previousInput = nullptr;
     glm::vec4 m_texture0Resolution = {};
+    mutable glm::vec4 m_renderVar0 = {};
+    mutable glm::vec2 m_texelSize = {};
+    mutable glm::vec2 m_texelSizeHalf = {};
 
     GLuint m_programID;
 

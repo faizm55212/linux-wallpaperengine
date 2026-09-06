@@ -73,6 +73,13 @@ struct ParticleInstance {
 
     bool alive { false };
 
+    // Trail history ring buffer for ropetrail
+    static constexpr int MAX_TRAIL_SEGMENTS = 32;
+    glm::vec3 trailPositions[MAX_TRAIL_SEGMENTS] {};
+    uint8_t trailCount { 0 };
+    uint8_t trailHead { 0 };
+    float trailTimer { 0.0f };
+
     // Get normalized lifetime position (0.0 to 1.0)
     float getLifetimePos () const { return lifetime > 0.0f ? (age / lifetime) : 1.0f; }
 
@@ -163,6 +170,7 @@ protected:
     // Rendering
     void renderSprites ();
     void renderRope ();
+    void renderRopeTrail ();
     void setupPass ();
     void setupGeometryCallbacks ();
     void setupParticleUniforms ();
@@ -238,6 +246,7 @@ private:
     float m_trailMinLength { 0.0f };
     // Rope renderer (rope + ropetrail both use genericropeparticle shader)
     bool m_useRopeRenderer { false };
+    bool m_useRopeTrailRenderer { false };
     int m_ropeSubdivision { 4 }; // Catmull-Rom subdivisions between points (smoothing)
     int m_ropeSegments { 4 }; // ropetrail: historical position snapshots per particle
     float m_ropeUVScale { 1.0f };
@@ -248,6 +257,8 @@ private:
     // Per-vertex float counts for different renderer types
     static constexpr int SPRITE_FLOATS_PER_VERTEX = 17;
     static constexpr int ROPE_FLOATS_PER_VERTEX = 26;
+    static constexpr int MAX_ROPE_SUBDIVISIONS = 8;
+    static constexpr int MAX_SPLINE_POINTS = (ParticleInstance::MAX_TRAIL_SEGMENTS - 1) * MAX_ROPE_SUBDIVISIONS + 1;
 
     // Transformed origin (screen space to centered space conversion)
     glm::vec3 m_transformedOrigin { 0.0f };

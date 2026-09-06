@@ -113,29 +113,45 @@ CScene::CScene (
 	this->addObjectToRenderOrder (*object);
     }
 
-    // create extra framebuffers for the bloom effect
-    this->_rt_4FrameBuffer = this->create (
-	"_rt_4FrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 4, sceneHeight / 4 },
-	{ sceneWidth / 4, sceneHeight / 4 }
+    this->_rt_BloomSceneBase = this->create (
+	"_rt_BloomSceneBase", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth, sceneHeight },
+	{ sceneWidth, sceneHeight }
     );
-    this->_rt_8FrameBuffer = this->create (
-	"_rt_8FrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 8, sceneHeight / 8 },
-	{ sceneWidth / 8, sceneHeight / 8 }
-    );
-    this->_rt_Bloom = this->create (
-	"_rt_Bloom", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 8, sceneHeight / 8 },
-	{ sceneWidth / 8, sceneHeight / 8 }
-    );
-
-    //
-    // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
-    // this custom image loads some effect files from the virtual container to achieve the same bloom effect
-    // this approach requires of two extra draw calls due to the way the effect works in official WPE
-    // (it renders directly to the screen, whereas here we never do that from a scene)
-    //
+    constexpr int BLOOM_ITERATIONS = 8;
+    for (int k = 0; k < BLOOM_ITERATIONS; k++) {
+	int w = std::max (1, static_cast<int> (sceneWidth >> (k + 1)));
+	int h = std::max (1, static_cast<int> (sceneHeight >> (k + 1)));
+	this->m_bloomDownTargets.push_back (this->create (
+	    "_rt_BloomDown_" + std::to_string (k), TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { w, h }, { w, h }
+	));
+    }
+    for (int k = 0; k < BLOOM_ITERATIONS - 1; k++) {
+	int w = std::max (1, static_cast<int> (sceneWidth >> (k + 1)));
+	int h = std::max (1, static_cast<int> (sceneHeight >> (k + 1)));
+	this->m_bloomUpTargets.push_back (this->create (
+	    "_rt_BloomUp_" + std::to_string (k), TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { w, h }, { w, h }
+	));
+    }
 
     const auto bloomOrigin = glm::vec3 { sceneWidth / 2, sceneHeight / 2, 0.0f };
     const auto bloomSize = glm::vec2 { sceneWidth, sceneHeight };
+
+    const auto& bloomConfig = this->getScene ().camera.bloom;
+    float effectiveStrength = bloomConfig.strength->value->getFloat ();
+    float effectiveThreshold = bloomConfig.threshold->value->getFloat ();
+    float scatter = bloomConfig.hdrScatter ? bloomConfig.hdrScatter->value->getFloat () : 1.62f;
+    if (bloomConfig.hdr) {
+	float hdrStr = bloomConfig.hdrStrength ? bloomConfig.hdrStrength->value->getFloat () : 0.0f;
+	if (hdrStr > 0.0f) {
+	    effectiveStrength = hdrStr;
+	}
+	if (bloomConfig.hdrThreshold) {
+	    effectiveThreshold = bloomConfig.hdrThreshold->value->getFloat ();
+	}
+    }
+    if (effectiveThreshold >= 1.0f) {
+	effectiveThreshold = 0.70f;
+    }
 
     const JSON bloom
 	= { { "image", "models/wpenginelinux.json" },
@@ -154,20 +170,28 @@ CScene::CScene (
 		      { "id", 15242000 },
 		      { "name", "" },
 		      { "passes",
-			JSON::array (
-			    { { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
-			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
-			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
-				    { "bloomthreshold",
-				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } } }
-			) } } }
+			[&] () {
+			    JSON::array_t passOverrides;
+			    // Pass 0 (Passthrough snapshot)
+			    passOverrides.push_back ({ { "constantshadervalues", JSON::object () } });
+			    // Pass 1 (Extraction + 1st Downsample)
+			    passOverrides.push_back ({ { "constantshadervalues",
+							 { { "bloomstrength", effectiveStrength },
+							   { "bloomthreshold", effectiveThreshold },
+							   { "blend", "1.0 1.0 0.0 1.0" },
+							   { "bloomtint", "1.0 1.0 1.0" } } } });
+			    // Passes 2..8 (Downsample)
+			    for (int k = 1; k < BLOOM_ITERATIONS; k++) {
+				passOverrides.push_back ({ { "constantshadervalues", JSON::object () } });
+			    }
+			    // Passes 9..15 (Upsample + Scatter)
+			    for (int k = 0; k < BLOOM_ITERATIONS - 1; k++) {
+				passOverrides.push_back ({ { "constantshadervalues", { { "scatter", scatter } } } });
+			    }
+			    // Pass 16 (Final Composite)
+			    passOverrides.push_back ({ { "constantshadervalues", JSON::object () } });
+			    return passOverrides;
+			}() } } }
 	      ) } };
 
     // create image for bloom passes
